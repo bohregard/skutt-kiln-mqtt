@@ -25,7 +25,7 @@ if [[ "$which" == all || "$which" == unit ]]; then
     python -m pytest -p no:cacheprovider -q --ignore=tests/ha "$@"
 fi
 if [[ "$which" == all || "$which" == ha ]]; then
-  docker build -q -t skutt-kiln-mqtt-ha-test -f tests/ha/Dockerfile . >/dev/null
+  docker build -q -t skutt-kiln-mqtt-ha-test tests/ha >/dev/null
   docker run --rm -v "$PWD":/src -w /src skutt-kiln-mqtt-ha-test \
     python -m pytest -p no:cacheprovider -q tests/ha "$@"
 fi
