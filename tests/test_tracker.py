@@ -188,6 +188,13 @@ def test_a_restart_keeps_the_state(tmp_path):
     assert after.state(serial, T + 5 * 60 * M)["interrupted"] is True
 
 
+def test_a_state_file_that_cannot_be_written_does_not_stop_the_uploads(tmp_path, caplog):
+    t = Tracker(kiln_name="Calcifer", silence=180 * S, state_file=tmp_path / "no-such-dir" / "state.json")
+    serial = t.upload(body(), T)
+    assert t.state(serial, T)["status"] == "Complete"
+    assert "Cannot write" in caplog.text
+
+
 def test_a_damaged_state_file_starts_empty(tmp_path):
     path = tmp_path / "state.json"
     path.write_text("{not json")

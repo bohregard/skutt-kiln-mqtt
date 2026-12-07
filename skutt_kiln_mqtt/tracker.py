@@ -197,5 +197,9 @@ class Tracker:
                 k[key] = k[key].isoformat() if k[key] is not None else None
             data["kilns"][serial] = k
         tmp = self._file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data))
-        os.replace(tmp, self._file)
+        try:
+            tmp.write_text(json.dumps(data))
+            os.replace(tmp, self._file)
+        except OSError as err:
+            # The uploads continue; only a restart loses the state.
+            _LOGGER.warning("Cannot write %s (%s)", self._file, err)
