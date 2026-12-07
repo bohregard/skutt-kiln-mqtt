@@ -1,0 +1,31 @@
+# Example: the forwarder on its own LAN address, next to an existing Mosquitto.
+# The kiln sends plain HTTP to port 80. If port 80 on your Docker host is used (for example, by a
+# reverse proxy), give the container its own address, as here (ipvlan on the host interface).
+services:
+  kiln-mqtt:
+    image: ghcr.io/bohregard/skutt-kiln-mqtt:1
+    container_name: kiln-mqtt
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_USERNAME: mqtt
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      KILN_NAME: Kiln
+      ALLOWED_CLIENTS: 192.168.1.50   # the kiln (give it a DHCP reservation)
+    volumes:
+      - ./kiln-mqtt:/data
+    networks:
+      default: {}
+      kiln_lan:
+        ipv4_address: 192.168.1.22    # a free address outside the DHCP pool
+
+networks:
+  kiln_lan:
+    driver: ipvlan
+    driver_opts:
+      parent: eth0                    # the LAN interface of the Docker host
+      ipvlan_mode: l2
+    ipam:
+      config:
+        - subnet: 192.168.1.0/24
+          gateway: 192.168.1.1

@@ -1,0 +1,13 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Unit tests and broker tests (with a temporary Mosquitto), then the HA contract tests.
+      - run: scripts/test.sh
