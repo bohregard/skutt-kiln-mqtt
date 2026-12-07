@@ -1,0 +1,99 @@
+{
+  "id": {
+    "mac": "a1b2c3d4e5f6",
+    "ser_num": "100000001",
+    "mfg": 0
+  },
+  "config": {
+    "err_codes": "On",
+    "t_scale": "F",
+    "no_load": 232,
+    "full_load": 221,
+    "num_zones": 1
+  },
+  "status": {
+    "fw": "SDI-1.11.0",
+    "mode": "Firing",
+    "alarm": "OFF",
+    "t1": 9999,
+    "t2": 183,
+    "t3": 9999,
+    "num_fire": 41,
+    "firing": {
+      "set_pt": 204,
+      "step": "Ramp 2 of 6",
+      "fire_min": 36,
+      "fire_hour": 2,
+      "hold_min": 0,
+      "hold_hour": 0,
+      "start_min": 0,
+      "start_hour": 0,
+      "cost": 23,
+      "max_temp": 187
+    },
+    "diag": {
+      "a1": 18,
+      "a2": 15,
+      "a3": 18,
+      "nl": 232,
+      "fl": 221,
+      "v1": 1748,
+      "v2": 1748,
+      "v3": 1748,
+      "vs": 1748,
+      "board_t": 89,
+      "last_err": 255
+    },
+    "error": {
+      "err_text": "No Errors",
+      "err_num": 255
+    }
+  },
+  "program": {
+    "name": "Cone 5 Medium",
+    "type": "Bisque",
+    "num_steps": 6,
+    "alarm_t": 0,
+    "speed": "Medium",
+    "cone": "5",
+    "cone_step": 6,
+    "steps": [
+      {
+        "t": 180,
+        "hr": 0,
+        "mn": 45,
+        "rt": 60
+      },
+      {
+        "t": 250,
+        "hr": 0,
+        "mn": 0,
+        "rt": 200
+      },
+      {
+        "t": 1000,
+        "hr": 0,
+        "mn": 0,
+        "rt": 400
+      },
+      {
+        "t": 1150,
+        "hr": 0,
+        "mn": 0,
+        "rt": 180
+      },
+      {
+        "t": 1917,
+        "hr": 0,
+        "mn": 0,
+        "rt": 300
+      },
+      {
+        "t": 2167,
+        "hr": 0,
+        "mn": 7,
+        "rt": 120
+      }
+    ]
+  }
+}
