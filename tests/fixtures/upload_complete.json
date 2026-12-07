@@ -1,0 +1,99 @@
+{
+  "id": {
+    "mac": "a1b2c3d4e5f6",
+    "ser_num": "100000001",
+    "mfg": 0
+  },
+  "config": {
+    "err_codes": "On",
+    "t_scale": "F",
+    "no_load": 235,
+    "full_load": 223,
+    "num_zones": 1
+  },
+  "status": {
+    "fw": "SDI-1.14.0",
+    "mode": "Complete",
+    "alarm": "OFF",
+    "t1": 9999,
+    "t2": 450,
+    "t3": 9999,
+    "num_fire": 178,
+    "firing": {
+      "set_pt": 2147,
+      "step": "Ramp 1 of 6",
+      "fire_min": 17,
+      "fire_hour": 9,
+      "hold_min": 0,
+      "hold_hour": 0,
+      "start_min": 0,
+      "start_hour": 0,
+      "cost": 1133,
+      "max_temp": 2148
+    },
+    "diag": {
+      "a1": 15,
+      "a2": 13,
+      "a3": 16,
+      "nl": 235,
+      "fl": 223,
+      "v1": 1772,
+      "v2": 1772,
+      "v3": 1772,
+      "vs": 1772,
+      "board_t": 86,
+      "last_err": 255
+    },
+    "error": {
+      "err_text": "No Errors",
+      "err_num": 35
+    }
+  },
+  "program": {
+    "name": "Cone 5 Medium",
+    "type": "Custom",
+    "num_steps": 6,
+    "alarm_t": 0,
+    "speed": "na",
+    "cone": "5",
+    "cone_step": 6,
+    "steps": [
+      {
+        "t": 180,
+        "hr": 0,
+        "mn": 0,
+        "rt": 200
+      },
+      {
+        "t": 250,
+        "hr": 0,
+        "mn": 0,
+        "rt": 200
+      },
+      {
+        "t": 1000,
+        "hr": 0,
+        "mn": 0,
+        "rt": 400
+      },
+      {
+        "t": 1150,
+        "hr": 0,
+        "mn": 0,
+        "rt": 180
+      },
+      {
+        "t": 1917,
+        "hr": 0,
+        "mn": 0,
+        "rt": 300
+      },
+      {
+        "t": 2147,
+        "hr": 0,
+        "mn": 7,
+        "rt": 120
+      }
+    ]
+  }
+}

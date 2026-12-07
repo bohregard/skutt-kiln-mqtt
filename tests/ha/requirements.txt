@@ -1,0 +1,3 @@
+# Pins homeassistant==2026.10.4 (the newest harness release). Brinstar runs 2026.11.
+pytest-homeassistant-custom-component==0.13.375
+paho-mqtt==2.1.0
