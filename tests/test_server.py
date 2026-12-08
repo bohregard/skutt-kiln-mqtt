@@ -71,3 +71,37 @@ async def test_health_from_inside_the_container(forwarder, publisher):
         assert (await c.get("/healthz")).status == 200
         publisher.connected = False
         assert (await c.get("/healthz")).status == 503
+
+
+async def test_an_encoded_upload_gets_the_reply_at_once_while_the_cloud_is_slow(tmp_path, publisher):
+    """The kiln must never wait for the cloud: the relay runs on its own worker."""
+    import asyncio
+    import time
+    from datetime import timedelta
+
+    from skutt_kiln_mqtt.discovery import Topics
+    from skutt_kiln_mqtt.forwarder import Forwarder
+    from skutt_kiln_mqtt.tracker import Tracker
+
+    class SlowCloud:
+        async def relay(self, body):
+            await asyncio.sleep(5)
+            return 200
+
+        async def kilns(self):
+            return []
+
+    tracker = Tracker(kiln_name="Calcifer", silence=timedelta(seconds=180), state_file=tmp_path / "s.json")
+    fw = Forwarder(tracker, publisher, Topics("skutt_kiln", "homeassistant"), "1.1.0", cloud=SlowCloud())
+    worker = asyncio.create_task(fw.relay_worker())
+    try:
+        async with client_for(fw, publisher, frozenset()) as http:
+            start = time.monotonic()
+            r = await http.post("/firings", data=b'{"data":"2tvYtnoLH4v41anj8nBhi5pOjebgH2SVRckJm7WDrDBeQ6+ZuhQ="}')
+            assert r.status == 200
+            assert await r.read() == EXPECTED_REPLY
+            assert time.monotonic() - start < 1
+            r = await http.post("/firings", data=b'{"data":"AAAA"}')  # the next one too
+            assert time.monotonic() - start < 1
+    finally:
+        worker.cancel()

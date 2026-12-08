@@ -14,6 +14,7 @@ from typing import Any
 NO_PROBE = 9999
 NO_ERROR_TEXTS = {"", "No Errors"}
 _STEP = re.compile(r"^\s*(Ramp|Hold)\s+(\d+)\s+of\s+(\d+)\s*$", re.IGNORECASE)
+_ETR = re.compile(r"^\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*$", re.IGNORECASE)
 
 
 class UploadError(ValueError):
@@ -65,6 +66,7 @@ class Upload:
     error_text: str | None
     error_code: int | None
     program: Program | None
+    remaining_minutes: int | None = None  # the controller's own estimate (KilnLink "etr"), if any
 
     @property
     def problem(self) -> bool:
@@ -117,6 +119,32 @@ def _program(raw: Any) -> Program | None:
         alarm_temperature=_int(p.get("alarm_t")),
         steps=steps,
     )
+
+
+def _etr(value: Any) -> int | None:
+    """The controller's time remaining, for example "21h 29m", "45m" or "0"."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if value.strip() == "0":
+        return 0
+    match = _ETR.match(value)
+    if not match or not any(match.groups()):
+        return None
+    return int(match.group(1) or 0) * 60 + int(match.group(2) or 0)
+
+
+def is_encoded(raw: bytes | str | dict) -> bool:
+    """True for the body that the kiln sends during a firing: {"data": "<base64>"}, with no serial.
+
+    Only the KilnLink cloud can decode it."""
+    if isinstance(raw, dict):
+        body = raw
+    else:
+        try:
+            body = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return False
+    return isinstance(body, dict) and isinstance(body.get("data"), str) and "id" not in body
 
 
 def parse_upload(raw: bytes | str | dict) -> Upload:
@@ -176,4 +204,5 @@ def parse_upload(raw: bytes | str | dict) -> Upload:
         error_text=_str(error.get("err_text")),
         error_code=_int(error.get("err_num")),
         program=_program(body.get("program")),
+        remaining_minutes=_etr(firing.get("etr")),
     )

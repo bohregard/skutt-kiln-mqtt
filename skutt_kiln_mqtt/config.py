@@ -39,6 +39,13 @@ class Config:
     state_file: Path
     publish_paths: frozenset[str]
     reply_paths: frozenset[str]
+    kilnlink_email: str | None = None
+    kilnlink_password: str | None = field(default=None, repr=False)
+
+    @property
+    def kilnlink(self) -> bool:
+        """True when encoded uploads go to KilnLink and the decoded values come back."""
+        return bool(self.kilnlink_email and self.kilnlink_password)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Config:
@@ -56,4 +63,6 @@ class Config:
             state_file=Path(env.get("STATE_FILE") or "/data/state.json"),
             publish_paths=_set(env.get("PUBLISH_PATHS") or "/firings"),
             reply_paths=_set(env.get("REPLY_PATHS") or "/firings,/ingestion"),
+            kilnlink_email=env.get("KILNLINK_EMAIL") or None,
+            kilnlink_password=env.get("KILNLINK_PASSWORD") or None,
         )

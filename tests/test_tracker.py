@@ -210,3 +210,147 @@ def test_the_real_cooling_then_off_sequence(tracker):
     assert tracker.state(serial, last + 60 * S)["temperature"] == 89
     off = tracker.state(serial, last + 181 * S)
     assert (off["status"], off["temperature"], off["program"]) == ("Off", None, "Cone 5 Medium")
+
+
+# Encoded uploads: during a firing the kiln sends {"data": ...}. With no decoded values (no cloud),
+# the kiln is online and firing, with no problem, and the live values are unknown.
+
+def idle(**status) -> dict:
+    b = body(mode="Idle", **status)
+    b["status"]["firing"].update(fire_hour=0, fire_min=0)  # what the real Idle upload sends
+    return b
+
+
+def cloud(b: dict) -> dict:
+    """An upload made from the KilnLink view: the decoded form of the encoded uploads."""
+    return {**b, "source": "kilnlink"}
+
+
+def test_live_cloud_values_keep_their_mode_and_error_between_encoded_uploads(tracker):
+    serial = tracker.upload(idle(), T)
+    tracker.encoded(T + 4 * M)
+    b = firing(mode="Error")
+    b["status"]["error"] = {"err_text": "Thermocouple open", "err_num": 2}
+    tracker.upload(cloud(b), T + 4 * M + 2 * S)
+    tracker.encoded(T + 4 * M + 30 * S)  # newer than the cloud values, but they are its decoding
+    s = tracker.state(serial, T + 4 * M + 40 * S)
+    assert s["status"] == "Error"
+    assert s["problem"] is True
+    assert s["error"] == "Thermocouple open"
+
+
+def test_an_encoded_upload_means_firing(tracker):
+    serial = tracker.upload(idle(), T)
+    tracker.encoded(T + 4 * M)
+    s = tracker.state(serial, T + 5 * M)
+    assert s["status"] == "Firing"
+    assert s["online"] is True
+    assert s["firing"] is True
+    assert s["interrupted"] is False
+    assert s["problem"] is False
+    assert s["error"] is None
+    assert s["temperature"] is None  # the last plain upload is too old to be live
+    assert s["set_point"] is None
+    assert s["time_remaining"] is None
+    assert s["firing_started"] == T + 4 * M  # the first encoded upload; the real start is not known
+    assert s["firing_ended"] is None
+
+
+def test_encoded_uploads_soon_after_a_plain_one_keep_the_plain_values(tracker):
+    tracker.upload(body(), T - 60 * M)  # the last firing, Complete
+    serial = tracker.upload(idle(), T)
+    tracker.encoded(T + 30 * S)
+    s = tracker.state(serial, T + 60 * S)
+    assert s["status"] == "Firing"
+    assert s["temperature"] == 450  # the plain upload is still live
+    assert s["firing_time"] == 557  # from the last upload that was not Idle: see below
+
+
+def test_silence_after_encoded_uploads_is_lost_contact(tracker):
+    serial = tracker.upload(idle(), T)
+    tracker.encoded(T + 4 * M)
+    s = tracker.state(serial, T + 4 * M + 181 * S)
+    assert s["status"] == "Off"
+    assert s["online"] is False
+    assert s["firing"] is True
+    assert s["interrupted"] is True
+
+
+def test_decoded_cloud_values_then_encoded_uploads_keep_the_live_values(tracker):
+    serial = tracker.upload(idle(), T)
+    tracker.encoded(T + 4 * M)
+    tracker.upload(cloud(firing()), T + 4 * M + 2 * S)  # the values that the cloud decoded
+    tracker.encoded(T + 4 * M + 30 * S)
+    s = tracker.state(serial, T + 4 * M + 40 * S)
+    assert s["status"] == "Firing"
+    assert s["temperature"] == 183.0
+    assert s["set_point"] == 204
+    assert s["step"] == "Ramp 2 of 6"
+    # The decoded firing time corrects the start that the first encoded upload only estimated.
+    assert s["firing_started"] == T + 4 * M + 2 * S - (2 * 60 + 36) * M
+
+
+def test_encoded_uploads_when_the_cloud_values_are_old(tracker):
+    serial = tracker.upload(firing(), T)
+    tracker.encoded(T + 10 * M)
+    s = tracker.state(serial, T + 10 * M)
+    assert s["status"] == "Firing"
+    assert s["temperature"] is None
+    assert s["set_point"] is None
+    assert s["firing_started"] == T - 156 * M  # the start does not move
+
+
+def test_the_firing_ends_with_the_first_plain_upload(tracker):
+    serial = tracker.upload(idle(), T)
+    tracker.encoded(T + 4 * M)
+    tracker.upload(body(), T + 9 * 60 * M)  # Complete, plain again
+    s = tracker.state(serial, T + 9 * 60 * M)
+    assert s["status"] == "Complete"
+    assert s["firing"] is False
+    assert s["firing_ended"] == T + 9 * 60 * M
+
+
+def test_an_encoded_upload_clears_an_unreadable_one(tracker):
+    serial = tracker.upload(idle(), T)
+    tracker.unreadable(T + M)
+    tracker.encoded(T + 2 * M)
+    assert tracker.state(serial, T + 2 * M)["problem"] is False
+
+
+def test_an_encoded_upload_with_no_known_kiln_does_nothing(tracker):
+    tracker.encoded(T)
+    assert tracker.serials() == []
+
+
+# Idle resets the firing time to 0 on the wire. The values of the last firing must stay.
+
+def test_idle_after_complete_keeps_the_last_firing(tracker):
+    serial = tracker.upload(body(), T)
+    tracker.upload(idle(), T + M)
+    s = tracker.state(serial, T + M)
+    assert s["status"] == "Idle"
+    assert s["firing_time"] == 557
+    assert s["firing_cost"] == 11.33
+    assert s["peak_temperature"] == 2148
+
+
+# The controller's own time remaining (KilnLink "etr") wins over the estimate.
+
+def test_the_controllers_time_remaining_wins(tracker):
+    b = firing()
+    b["status"]["firing"]["etr"] = "21h 29m"
+    serial = tracker.upload(b, T)
+    s = tracker.state(serial, T)
+    assert s["time_remaining"] == 1289
+    assert s["estimated_end"] == T + 1289 * M
+
+
+def test_a_restart_keeps_the_encoded_state(tmp_path):
+    path = tmp_path / "state.json"
+    before = Tracker(kiln_name="Calcifer", silence=180 * S, state_file=path)
+    serial = before.upload(body(), T)
+    before.upload(idle(), T + M)
+    before.encoded(T + 5 * M)
+    after = Tracker(kiln_name="Calcifer", silence=180 * S, state_file=path)
+    assert after.state(serial, T + 6 * M) == before.state(serial, T + 6 * M)
+    assert after.state(serial, T + 6 * M)["firing_time"] == 557

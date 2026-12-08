@@ -12,6 +12,11 @@ services:
       MQTT_PASSWORD: ${MQTT_PASSWORD}
       KILN_NAME: Kiln
       ALLOWED_CLIENTS: 192.168.1.50   # the kiln (give it a DHCP reservation)
+      # Optional: live values during a firing, through KilnLink (see the README).
+      # KILNLINK_EMAIL: ${KILNLINK_EMAIL}
+      # KILNLINK_PASSWORD: ${KILNLINK_PASSWORD}
+    # Needed with KILNLINK_*: your DNS server sends kiln.bartinst.com to this container.
+    dns: [1.1.1.1, 1.0.0.1]
     volumes:
       - ./kiln-mqtt:/data
     networks:

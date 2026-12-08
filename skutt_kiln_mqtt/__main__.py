@@ -7,13 +7,16 @@ import logging
 import os
 import signal
 from datetime import timedelta
+from urllib.parse import urlsplit
 
+import aiohttp
 from aiohttp import web
 
 from . import __version__
 from .config import Config, ConfigError
 from .discovery import Topics
 from .forwarder import Forwarder
+from .kilnlink import RELAY_URL, KilnLink, local_addresses
 from .mqtt import MqttPublisher
 from .server import make_app
 from .tracker import Tracker
@@ -39,21 +42,32 @@ async def main(config: Config) -> None:
 
     publisher = MqttPublisher(config.mqtt_host, config.mqtt_port, config.mqtt_username, config.mqtt_password,
                               topics.status, on_connect)
-    forwarder = Forwarder(tracker, publisher, topics, __version__)
+    session: aiohttp.ClientSession | None = None
+    cloud: KilnLink | None = None
+    if config.kilnlink:
+        session = aiohttp.ClientSession()
+        cloud = KilnLink(config.kilnlink_email, config.kilnlink_password, session)
+        host = urlsplit(RELAY_URL).hostname or ""
+        if looped := await local_addresses(host):
+            _LOGGER.warning("%s resolves to %s on this network: the relay can reach this forwarder, not "
+                            "KilnLink. Give the container a public DNS server.", host, ", ".join(looped))
+    forwarder = Forwarder(tracker, publisher, topics, __version__, cloud=cloud)
     app = make_app(forwarder, publisher, allowed=config.allowed_clients, publish_paths=config.publish_paths,
                    reply_paths=config.reply_paths)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", config.listen_port).start()
-    _LOGGER.info("skutt-kiln-mqtt %s: HTTP on port %s, MQTT %s:%s, allowed clients: %s", __version__,
-                 config.listen_port, config.mqtt_host, config.mqtt_port,
-                 ", ".join(sorted(config.allowed_clients)) or "all")
+    _LOGGER.info("skutt-kiln-mqtt %s: HTTP on port %s, MQTT %s:%s, allowed clients: %s, KilnLink relay: %s",
+                 __version__, config.listen_port, config.mqtt_host, config.mqtt_port,
+                 ", ".join(sorted(config.allowed_clients)) or "all", "on" if cloud else "off")
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     tasks = [asyncio.create_task(publisher.run()), asyncio.create_task(_ticker(forwarder))]
+    if cloud is not None:
+        tasks.append(asyncio.create_task(forwarder.relay_worker()))
     await stop.wait()
     _LOGGER.info("Stopping")
     await publisher.close()
@@ -63,6 +77,8 @@ async def main(config: Config) -> None:
         with contextlib.suppress(asyncio.CancelledError):
             await task
     await runner.cleanup()
+    if session is not None:
+        await session.close()
 
 
 def run() -> None:
