@@ -5,6 +5,13 @@ After `silence` with no upload, the kiln is "Off". Live values become unknown, a
 the last firing stay. If the last good upload said "Firing", the kiln lost contact during a
 firing: `firing` stays on and `interrupted` is true until the next upload.
 
+During a firing the kiln sends encoded uploads ({"data": ...}) that only the KilnLink cloud can
+decode. Each one shows that the kiln is online and firing. The values come from the cloud, when
+it is set up, as normal uploads; without them the live values are unknown.
+
+An Idle upload sets the firing time to 0, so the values of the last firing come from the last
+upload that was not Idle.
+
 The state goes to `state_file` after each change, so a restart of the forwarder keeps it.
 """
 from __future__ import annotations
@@ -19,10 +26,12 @@ from pathlib import Path
 from typing import Any
 
 from .estimate import upload_remaining
+from .kilnlink import SOURCE as CLOUD_SOURCE  # the "source" of an upload made from the KilnLink view
 from .model import Upload, parse_upload
 
 _LOGGER = logging.getLogger(__name__)
 FIRING = "Firing"
+IDLE = "Idle"
 OFF = "Off"
 UNREADABLE = "Unreadable upload"
 
@@ -37,6 +46,9 @@ class _Kiln:
     was_firing: bool = False
     firing_started: datetime | None = None
     firing_ended: datetime | None = None
+    last_encoded: datetime | None = None
+    firing_raw: dict | None = None  # the last upload that was not Idle
+    start_estimated: bool = False  # firing_started came from an encoded upload, not from the kiln
 
 
 def _time(value: Any) -> datetime | None:
@@ -62,18 +74,34 @@ class Tracker:
             name = self._kiln_name if not self._kilns else f"{self._kiln_name} {up.serial}"
             kiln = self._kilns[up.serial] = _Kiln(name=name, raw=raw, last_upload=at)
         firing = up.mode == FIRING
-        if firing and not kiln.was_firing:
+        if firing and (not kiln.was_firing or (kiln.start_estimated and up.firing_minutes is not None)):
             elapsed = timedelta(minutes=up.firing_minutes or 0)
             kiln.firing_started = at - elapsed
             kiln.firing_ended = None
+            kiln.start_estimated = False
         elif not firing and kiln.was_firing:
             kiln.firing_ended = at
+            kiln.start_estimated = False
         kiln.was_firing = firing
         kiln.raw = raw
+        if up.mode != IDLE:
+            kiln.firing_raw = raw
         kiln.last_upload = at
         kiln.unreadable = False
         self._save()
         return up.serial
+
+    def encoded(self, at: datetime) -> None:
+        """An encoded upload came (only the cloud can read it). The kiln is online and firing."""
+        for kiln in self._kilns.values():
+            kiln.last_encoded = at
+            kiln.unreadable = False
+            if not kiln.was_firing:
+                kiln.was_firing = True
+                kiln.firing_started = at
+                kiln.firing_ended = None
+                kiln.start_estimated = True
+        self._save()
 
     def unreadable(self, at: datetime) -> None:
         """An upload came that could not be read. It is a problem on all known kilns."""
@@ -100,11 +128,19 @@ class Tracker:
         """The values of the kiln at `now`. None means unknown."""
         kiln = self._kilns[serial]
         up = parse_upload(kiln.raw)
-        last_seen = max(t for t in (kiln.last_upload, kiln.last_unreadable) if t is not None)
+        last_seen = max(t for t in (kiln.last_upload, kiln.last_unreadable, kiln.last_encoded) if t is not None)
         online = now - last_seen <= self._silence
         live = now - kiln.last_upload <= self._silence
+        # An encoded upload after a plain one from the kiln means that a firing started. Live values
+        # from the cloud are the decoding of the encoded uploads, so their mode stays.
+        from_cloud = kiln.raw.get("source") == CLOUD_SOURCE
+        encoded_only = (kiln.last_encoded is not None and kiln.last_encoded > kiln.last_upload
+                        and (not live or not from_cloud))
         firing_live = live and up.mode == FIRING
-        remaining = upload_remaining(up) if firing_live else None
+        remaining = None
+        if firing_live:
+            remaining = up.remaining_minutes if up.remaining_minutes is not None else upload_remaining(up)
+        last_firing = parse_upload(kiln.firing_raw) if kiln.firing_raw is not None else up
 
         def when_live(value: Any) -> Any:
             return value if live else None
@@ -117,6 +153,8 @@ class Tracker:
             status, error = OFF, None
         elif kiln.unreadable:
             status, error = when_live(up.mode), UNREADABLE
+        elif encoded_only:
+            status, error = FIRING, None
         else:
             status, error = up.mode, up.error_text
         return {
@@ -124,7 +162,7 @@ class Tracker:
             "online": online,
             "firing": kiln.was_firing,
             "interrupted": not online and kiln.was_firing,
-            "problem": online and (kiln.unreadable or up.problem),
+            "problem": online and (kiln.unreadable or (up.problem and not encoded_only)),
             "error": error,
             "error_code": up.error_code,
             "last_upload": kiln.last_upload,
@@ -137,9 +175,9 @@ class Tracker:
             "hold_time": when_firing(up.hold_minutes),
             "time_remaining": remaining,
             "estimated_end": kiln.last_upload + timedelta(minutes=remaining) if remaining is not None else None,
-            "firing_time": up.firing_minutes,
-            "firing_cost": up.cost,
-            "peak_temperature": up.peak,
+            "firing_time": last_firing.firing_minutes,
+            "firing_cost": last_firing.cost,
+            "peak_temperature": last_firing.peak,
             "firing_started": kiln.firing_started,
             "firing_ended": kiln.firing_ended,
             "firings": up.firings,
@@ -182,6 +220,9 @@ class Tracker:
                     was_firing=bool(k.get("was_firing")),
                     firing_started=_time(k.get("firing_started")),
                     firing_ended=_time(k.get("firing_ended")),
+                    last_encoded=_time(k.get("last_encoded")),
+                    firing_raw=k.get("firing_raw") if isinstance(k.get("firing_raw"), dict) else None,
+                    start_estimated=bool(k.get("start_estimated")),
                 )
         except (OSError, ValueError, KeyError, TypeError) as err:
             _LOGGER.warning("Cannot read %s (%s); starting with no kilns", self._file, err)
@@ -193,7 +234,7 @@ class Tracker:
         data = {"version": 1, "kilns": {}}
         for serial, kiln in self._kilns.items():
             k = asdict(kiln)
-            for key in ("last_upload", "last_unreadable", "firing_started", "firing_ended"):
+            for key in ("last_upload", "last_unreadable", "firing_started", "firing_ended", "last_encoded"):
                 k[key] = k[key].isoformat() if k[key] is not None else None
             data["kilns"][serial] = k
         tmp = self._file.with_suffix(".tmp")

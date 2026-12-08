@@ -1,0 +1,130 @@
+{
+  "kilns": [
+    {
+      "latest_firing": {
+        "start_time": "1796700014915",
+        "ended": false,
+        "update_time": "1796700014915",
+        "just_ended": false,
+        "starting_temp": {
+          "z1": 135,
+          "z2": 135,
+          "z3": 135
+        }
+      },
+      "name": "Kiln",
+      "is_premium": false,
+      "status": {
+        "board_t": 78,
+        "alarm": "OFF",
+        "diag": {
+          "a1": 15,
+          "a2": 13,
+          "a3": 16,
+          "nl": 234,
+          "fl": 224,
+          "v1": 1764,
+          "v2": 1764,
+          "v3": 1764,
+          "vs": 1764,
+          "board_t": 78,
+          "last_err": "255"
+        },
+        "error": {
+          "err_text": "No Errors",
+          "err_num": 255,
+          "last_err": "255"
+        },
+        "firing": {
+          "set_pt": 137,
+          "step": "Ramp 1 of 6",
+          "fire_min": 9,
+          "fire_hour": 1,
+          "hold_min": 0,
+          "hold_hour": 0,
+          "start_min": 0,
+          "start_hour": 0,
+          "cost": "0.10",
+          "max_temp": 135,
+          "etr": "21h 29m",
+          "cost_raw": 10
+        },
+        "fw": "SDI-1.17.0",
+        "num_fire": 179,
+        "mode": "Firing",
+        "t1": 135,
+        "t2": 135,
+        "t3": 135
+      },
+      "config": {
+        "err_codes": "On",
+        "t_scale": "F",
+        "no_load": 0,
+        "full_load": 0,
+        "num_zones": 1
+      },
+      "program": {
+        "name": "Cone 05 8hr hold",
+        "type": "Unknown",
+        "num_steps": 6,
+        "alarm_t": 0,
+        "speed": "Medium Slow",
+        "cone": "Cone 05",
+        "steps": [
+          {
+            "num": 1,
+            "t": 212,
+            "hr": 8,
+            "mn": 0,
+            "rt": 60
+          },
+          {
+            "num": 2,
+            "t": 250,
+            "hr": 0,
+            "mn": 0,
+            "rt": 80
+          },
+          {
+            "num": 3,
+            "t": 1000,
+            "hr": 0,
+            "mn": 0,
+            "rt": 200
+          },
+          {
+            "num": 4,
+            "t": 1300,
+            "hr": 0,
+            "mn": 0,
+            "rt": 100
+          },
+          {
+            "num": 5,
+            "t": 1638,
+            "hr": 0,
+            "mn": 0,
+            "rt": 180
+          },
+          {
+            "num": 6,
+            "t": 1888,
+            "hr": 0,
+            "mn": 0,
+            "rt": 80
+          }
+        ]
+      },
+      "log_request": false,
+      "mac_address": "a1b2c3d4e5f6",
+      "serial_number": "100000001",
+      "firmware_version": "1.4.0",
+      "product": "SDIK1",
+      "createdAt": "2021-02-16T15:14:13.538Z",
+      "updatedAt": "2026-12-08T03:20:15.013Z",
+      "firings_count": 179,
+      "latest_firing_start_time": "1796700014915",
+      "firmware_version_update_timestamp": "2026-12-08T03:20:14.915Z"
+    }
+  ]
+}

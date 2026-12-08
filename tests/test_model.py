@@ -124,3 +124,49 @@ def test_values_of_the_wrong_type_are_unknown():
 def test_an_upload_that_cannot_be_read(raw):
     with pytest.raises(UploadError):
         parse_upload(raw)
+
+
+# Encoded uploads (during a firing the kiln sends {"data": "<base64>"}, which only the cloud decodes)
+
+ENCODED = b'{"data":"2tvYtnoLH4v41anj8nBhi5pOjebgH2SVRckJm7WDrDBeQ6+ZuhQ="}'
+
+
+@pytest.mark.parametrize("body, expected", [
+    (ENCODED, True),
+    (ENCODED.decode(), True),
+    ({"data": "abc"}, True),
+    ((FIXTURES / "upload_complete.json").read_bytes(), False),  # a plain upload
+    ({"data": "abc", "id": {"ser_num": "1"}}, False),  # has a serial: plain
+    ({"data": 5}, False),
+    (b"not json", False),
+    (b"[]", False),
+    (b"\xff\xfe", False),
+])
+def test_is_encoded(body, expected):
+    from skutt_kiln_mqtt.model import is_encoded
+    assert is_encoded(body) is expected
+
+
+# The controller's own time remaining: status.firing.etr, for example "21h 29m"
+
+@pytest.mark.parametrize("etr, minutes", [
+    ("21h 29m", 21 * 60 + 29),
+    ("1h 5m", 65),
+    ("45m", 45),
+    ("3h", 180),
+    ("0", 0),
+    (" 2h  0m ", 120),
+    ("", None),
+    ("abc", None),
+    ("5x", None),
+    (12, None),
+    (None, None),
+])
+def test_remaining_minutes_from_etr(etr, minutes):
+    body = load("upload_complete.json")
+    body["status"]["firing"]["etr"] = etr
+    assert parse_upload(body).remaining_minutes == minutes
+
+
+def test_a_plain_upload_has_no_etr():
+    assert parse_upload(load("upload_complete.json")).remaining_minutes is None
