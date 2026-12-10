@@ -182,6 +182,18 @@ def test_a_view_kiln_as_an_upload():
     assert up.program.steps[0].hold_minutes == 8 * 60
 
 
+def test_a_view_kiln_has_the_cone_without_the_word_cone():
+    # The kiln sends "5"; the view sends "Cone 05".
+    assert parse_upload(to_upload(view()["kilns"][0])).program.cone == "05"
+
+
+@pytest.mark.parametrize("cone", ["5", "", None, 6])
+def test_a_view_kiln_cone_without_the_word_cone_does_not_change(cone):
+    kiln = view()["kilns"][0]
+    kiln["program"]["cone"] = cone
+    assert to_upload(kiln)["program"]["cone"] == cone
+
+
 def test_a_view_kiln_with_only_the_dollar_cost():
     kiln = view()["kilns"][0]
     del kiln["status"]["firing"]["cost_raw"]

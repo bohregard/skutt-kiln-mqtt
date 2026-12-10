@@ -139,6 +139,13 @@ def _cents(firing: dict) -> int | None:
         return None
 
 
+def _cone(cone):
+    """The view has "Cone 05"; the kiln has "05"."""
+    if isinstance(cone, str) and cone[:5].lower() == "cone ":
+        return cone[5:].strip()
+    return cone
+
+
 def to_upload(kiln: dict) -> dict | None:
     """One kiln from the view, in the format of a plain upload. None if it has no serial number."""
     serial = kiln.get("serial_number")
@@ -148,11 +155,14 @@ def to_upload(kiln: dict) -> dict | None:
     firing = dict(status.get("firing") or {})
     firing["cost"] = _cents(firing)  # the plain upload has cents; the view has a dollar text
     status["firing"] = firing
+    program = dict(kiln.get("program") or {})
+    if "cone" in program:
+        program["cone"] = _cone(program["cone"])
     return {
         "id": {"mac": kiln.get("mac_address"), "ser_num": str(serial)},
         "config": kiln.get("config") or {},
         "status": status,
-        "program": kiln.get("program") or {},
+        "program": program,
         "source": SOURCE,
         "updated_at": kiln.get("updatedAt"),
     }
